@@ -1,8 +1,8 @@
-# maintenance-db
+# Maintenance
 
 An ER model and PostgreSQL schema for a factory of self-healing machines, with a synthetic data generator that produces degradation-before-failure signals and 20 analytical SQL queries.
 
-[![CI](https://github.com/Luka-T1/maintenance-db/actions/workflows/ci.yml/badge.svg)](https://github.com/Luka-T1/maintenance-db/actions/workflows/ci.yml)
+[![CI](https://github.com/Luka-T1/Maintenance/actions/workflows/ci.yml/badge.svg)](https://github.com/Luka-T1/Maintenance/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-green.svg)](LICENSE)
 ![PostgreSQL 14+](https://img.shields.io/badge/PostgreSQL-14%2B-336791)
 ![Python 3.10+](https://img.shields.io/badge/python-3.10%2B-blue)
@@ -162,7 +162,7 @@ provides a realistic relational model for it:
 ## Quick start
 
 ```bash
-git clone https://github.com/Luka-T1/maintenance-db.git && cd maintenance-db
+git clone https://github.com/Luka-T1/Maintenance.git && cd Maintenance
 docker compose up --build        # starts Postgres 16, applies schema.sql, seeds ~700k measurements
 psql postgresql://maint:maint@localhost:5432/maintenance -f queries/03_pareto_fault_causes.sql
 ```
