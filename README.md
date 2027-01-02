@@ -8,12 +8,29 @@ An ER model and PostgreSQL schema for a factory of self-healing machines, with a
 ![Python 3.10+](https://img.shields.io/badge/python-3.10%2B-blue)
 ![Version](https://img.shields.io/badge/version-v0.1.0-informational)
 
-## ER diagram
+## ER model
 
 ![ER diagram](docs/assets/er-diagram.svg)
 
+Chen notation with (min,max) cardinalities. A cardinality stands next to the type it restricts: a machine is
+hosted by exactly one plant (1,1), and a plant hosts any number of machines (0,N).
+
+| Concept | Drawn as | In this model |
+| --- | --- | --- |
+| Entity type | rectangle | PLANT, MACHINE, PART, SENSOR, FAULT, ... |
+| Relationship type | diamond | HOSTS, SUFFERS, MONITORS, ... |
+| Gerund | diamond inside a rectangle | STOCKS links PLANT and PART, and takes part in CONSUMES as an entity. A work order can only use a part that some plant stocks. |
+| Identification dependency | thick diamond and rectangle | COMPONENT is identified by its machine, position and installation time; MEASUREMENT by its sensor and time. |
+| IS-A hierarchy | IS-A diamond above thick rectangles | Only a CORRECTIVE work order repairs a fault. Only a MANUAL diagnosis is made by a technician. |
+
+The diagram shows identifiers (underlined) and the attributes of STOCKS and CONSUMES; `schema.sql` has the rest.
+One rule does not fit the notation and is not enforced by the schema either: a component named by a fault or
+a sensor should belong to the same machine as that fault or sensor.
+
+`python docs/render_er.py` draws the SVG, and `tests/test_er_model.py` checks the model against the schema.
+
 <details>
-<summary>Mermaid source (renders natively on GitHub)</summary>
+<summary>Relational schema (tables and foreign keys)</summary>
 
 ```mermaid
 erDiagram
@@ -37,7 +54,7 @@ erDiagram
     MACHINES ||--o{ WORK_ORDERS : "is serviced by"
     TECHNICIANS |o--o{ WORK_ORDERS : "is assigned"
     WORK_ORDERS ||--o{ WORK_ORDER_PARTS : consumes
-    PARTS ||--o{ WORK_ORDER_PARTS : "is used in"
+    INVENTORY ||--o{ WORK_ORDER_PARTS : "is issued to"
 
     PLANTS {
         int plant_id PK
@@ -127,8 +144,9 @@ erDiagram
         numeric labor_hours
     }
     WORK_ORDER_PARTS {
-        int work_order_id PK
-        int part_id PK
+        int work_order_id PK,FK
+        int plant_id PK,FK
+        int part_id PK,FK
         int quantity
         numeric unit_cost
     }
@@ -142,9 +160,7 @@ erDiagram
 
 </details>
 
-The SVG is generated from the same source by `python docs/render_er.py`.
-
-## Why this is interesting
+## Purpose
 
 Predictive maintenance and remaining-useful-life (RUL) estimation need more than a model: they need a
 data foundation that links **condition data** (sensor time series) to **events** (faults, diagnoses,
@@ -219,35 +235,35 @@ ruff check . && ruff format --check .
 
 ## Example results
 
-Default seed (3 plants, 24 machines, 180 days, ~690k measurements, 111 faults).
+Default seed (3 plants, 24 machines, 180 days, ~690k measurements, 95 faults).
 
 **Q03: Pareto of fault causes**
 
 | cause | faults | downtime_hours | share_pct | cumulative_pct |
 | --- | ---: | ---: | ---: | ---: |
-| PMP_LEAK | 23 | 184.8 | 20.7 | 20.7 |
-| BRG_LUBE | 21 | 138.2 | 18.9 | 39.6 |
-| BRG_WEAR | 13 | 179.1 | 11.7 | 51.4 |
-| MOT_WIND | 12 | 159.4 | 10.8 | 62.2 |
-| PMP_CONT | 11 | 87.5 | 9.9 | 72.1 |
-| GBX_GEAR | 9 | 100.0 | 8.1 | 80.2 |
+| BRG_WEAR | 18 | 172.7 | 18.9 | 18.9 |
+| BRG_LUBE | 17 | 94.9 | 17.9 | 36.8 |
+| PMP_LEAK | 16 | 119.1 | 16.8 | 53.7 |
+| CTL_PSU | 11 | 56.9 | 11.6 | 65.3 |
+| CTL_SW | 8 | 29.5 | 8.4 | 73.7 |
+| PMP_CONT | 8 | 76.1 | 8.4 | 82.1 |
 
 **Q16: Diagnosis accuracy**
 
 | method | diagnoses | accuracy_pct | mean_confidence_pct | overconfidence_pts | avg_minutes_to_diagnose |
 | --- | ---: | ---: | ---: | ---: | ---: |
-| automated | 96 | 55.2 | 72.6 | 17.3 | 7 |
-| manual | 111 | 87.4 | 81.0 | -6.4 | 101 |
+| automated | 80 | 63.8 | 71.9 | 8.1 | 8 |
+| manual | 95 | 74.7 | 78.6 | 3.8 | 101 |
 
 **Q20: Warning given by a nominal-band threshold alarm**
 
 | cause | faults | warned_pct | avg_lead_hours | min_lead_hours |
 | --- | ---: | ---: | ---: | ---: |
-| BRG_LUBE | 21 | 100 | 93.2 | 5.2 |
-| BRG_WEAR | 13 | 100 | 82.4 | 28.6 |
-| GBX_GEAR | 9 | 100 | 49.7 | 24.0 |
-| MOT_OVLD | 9 | 100 | 9.7 | 1.3 |
-| CTL_SW | 8 | 88 | 5.2 | 0.8 |
+| PMP_LEAK | 16 | 100 | 107.7 | 10.3 |
+| BRG_WEAR | 18 | 100 | 69.9 | 28.2 |
+| GBX_GEAR | 7 | 100 | 56.9 | 39.2 |
+| MOT_OVLD | 6 | 100 | 10.1 | 2.4 |
+| CTL_SW | 8 | 88 | 1.9 | 0.2 |
 
 Results are synthetic and depend on the generator's parameters; they illustrate the queries, not real plants.
 
@@ -260,20 +276,7 @@ Results are synthetic and depend on the generator's parameters; they illustrate 
 - ISO 13381-1, Condition monitoring and diagnostics of machines: Prognostics.
 - PostgreSQL documentation: Table Partitioning; BRIN indexes.
 
-## Future ideas
-
-- Replace the threshold baseline (Q20) with a learned RUL model and compare lead time and false alarms.
-- Supplier and purchase-order tables, with stock movements instead of a stock snapshot.
-- Shift calendars so technician availability and wait time can be modelled.
-- Continuous aggregates or downsampled rollup tables for long-horizon measurements.
-- Row-level security per plant and a read-only analytics role.
-- Optional TimescaleDB profile for compression and retention policies.
-
-## Roadmap / Releases
-
-- **v0.1.0 (current)**: schema, seed generator, 20 queries, tests, Docker Compose, CI.
-- v0.2.0 (planned): purchasing and stock movements, shift calendars.
-- v0.3.0 (planned): RUL baseline notebook against the seeded ground truth.
+Planned work is in the [issues](https://github.com/Luka-T1/Maintenance/issues).
 
 ## License
 

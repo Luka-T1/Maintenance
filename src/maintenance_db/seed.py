@@ -211,6 +211,16 @@ def generate(conn: psycopg.Connection, cfg: Config) -> dict[str, int]:
                 cur, "plants", "plant_id", dict(code=code, name=pname, country=country, timezone=tz)
             )
 
+            for cat_parts in parts_by_cat.values():
+                for pid, _cost in cat_parts:
+                    level = rng.randint(2, 6)
+                    qty = rng.choice([0, 1, 2, 3, 6, 8, 12, 15])
+                    cur.execute(
+                        "INSERT INTO inventory (plant_id, part_id, quantity_on_hand, reorder_level,"
+                        " reorder_quantity, updated_at) VALUES (%s, %s, %s, %s, %s, %s)",
+                        (plant_id, pid, qty, level, level * 2 + 2, end),
+                    )
+
             techs = []
             for t_idx in range(max(4, cfg.machines_per_plant // 2)):
                 spec = ["mechanical", "electrical", "hydraulic", "controls"][t_idx % 4]
@@ -248,16 +258,6 @@ def generate(conn: psycopg.Connection, cfg: Config) -> dict[str, int]:
                     n_samples,
                     conn,
                 )
-
-            for cat_parts in parts_by_cat.values():
-                for pid, _cost in cat_parts:
-                    level = rng.randint(2, 6)
-                    qty = rng.choice([0, 1, 2, 3, 6, 8, 12, 15])
-                    cur.execute(
-                        "INSERT INTO inventory (plant_id, part_id, quantity_on_hand, reorder_level,"
-                        " reorder_quantity, updated_at) VALUES (%s, %s, %s, %s, %s, %s)",
-                        (plant_id, pid, qty, level, level * 2 + 2, end),
-                    )
     conn.commit()
     return counts
 
@@ -439,9 +439,10 @@ def _seed_machine(
         for cat, qty in cause.parts:
             pid, cost = rng.choice(parts_by_cat[cat])
             cur.execute(
-                "INSERT INTO work_order_parts (work_order_id, part_id, quantity, unit_cost)"
-                " VALUES (%s, %s, %s, %s) ON CONFLICT DO NOTHING",
-                (wo_id, pid, qty, round(cost * rng.uniform(0.95, 1.05), 2)),
+                "INSERT INTO work_order_parts"
+                " (work_order_id, plant_id, part_id, quantity, unit_cost)"
+                " VALUES (%s, %s, %s, %s, %s) ON CONFLICT DO NOTHING",
+                (wo_id, plant_id, pid, qty, round(cost * rng.uniform(0.95, 1.05), 2)),
             )
 
         # Component renewal: close old row, install new one
@@ -497,9 +498,10 @@ def _seed_machine(
             for cat, qty in (("filter", 1), ("lubricant", rng.randint(1, 2))):
                 pid, cost = rng.choice(parts_by_cat[cat])
                 cur.execute(
-                    "INSERT INTO work_order_parts (work_order_id, part_id, quantity, unit_cost)"
-                    " VALUES (%s, %s, %s, %s) ON CONFLICT DO NOTHING",
-                    (wo_id, pid, qty, cost),
+                    "INSERT INTO work_order_parts"
+                    " (work_order_id, plant_id, part_id, quantity, unit_cost)"
+                    " VALUES (%s, %s, %s, %s, %s) ON CONFLICT DO NOTHING",
+                    (wo_id, plant_id, pid, qty, cost),
                 )
         t += timedelta(days=rng.randint(45, 60))
 

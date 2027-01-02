@@ -19,7 +19,7 @@ erDiagram
     MACHINES ||--o{ WORK_ORDERS : "is serviced by"
     TECHNICIANS |o--o{ WORK_ORDERS : "is assigned"
     WORK_ORDERS ||--o{ WORK_ORDER_PARTS : consumes
-    PARTS ||--o{ WORK_ORDER_PARTS : "is used in"
+    INVENTORY ||--o{ WORK_ORDER_PARTS : "is issued to"
 
     PLANTS {
         int plant_id PK
@@ -109,8 +109,9 @@ erDiagram
         numeric labor_hours
     }
     WORK_ORDER_PARTS {
-        int work_order_id PK
-        int part_id PK
+        int work_order_id PK,FK
+        int plant_id PK,FK
+        int part_id PK,FK
         int quantity
         numeric unit_cost
     }

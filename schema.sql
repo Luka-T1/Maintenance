@@ -199,7 +199,7 @@ CREATE TABLE diagnoses (
     confidence          numeric(4, 3) NOT NULL CHECK (confidence BETWEEN 0 AND 1),
     diagnosed_at        timestamptz NOT NULL,
     notes               text,
-    CHECK (method = 'automated' OR technician_id IS NOT NULL)
+    CHECK ((method = 'manual') = (technician_id IS NOT NULL))
 );
 COMMENT ON TABLE  diagnoses IS 'A hypothesis about the cause of a fault, by the machine itself (automated) or by a technician (manual).';
 COMMENT ON COLUMN diagnoses.confidence IS 'Probability 0-1 that the suspected cause is correct, as stated by the diagnoser.';
@@ -220,28 +220,18 @@ CREATE TABLE work_orders (
     completed_at   timestamptz,
     labor_hours    numeric(6, 2) CHECK (labor_hours >= 0),
     description    text,
-    CHECK (wo_type <> 'corrective' OR fault_id IS NOT NULL),
+    CHECK ((wo_type = 'corrective') = (fault_id IS NOT NULL)),
     CHECK (status <> 'completed' OR completed_at IS NOT NULL),
     CHECK (started_at IS NULL OR started_at >= opened_at),
     CHECK (completed_at IS NULL OR completed_at >= COALESCE(started_at, opened_at))
 );
-COMMENT ON TABLE  work_orders IS 'A repair or maintenance job. Corrective orders must reference a fault; preventive/predictive may not.';
+COMMENT ON TABLE  work_orders IS 'A repair or maintenance job. Only corrective orders reference a fault, and they must.';
 COMMENT ON COLUMN work_orders.priority IS '1 = lowest, 4 = emergency.';
 COMMENT ON COLUMN work_orders.labor_hours IS 'Hands-on technician hours booked against the order.';
 CREATE INDEX work_orders_machine_idx ON work_orders (machine_id, opened_at);
 CREATE INDEX work_orders_fault_idx ON work_orders (fault_id) WHERE fault_id IS NOT NULL;
 CREATE INDEX work_orders_technician_idx ON work_orders (technician_id, opened_at);
 CREATE INDEX work_orders_backlog_idx ON work_orders (priority DESC, opened_at) WHERE status IN ('open', 'in_progress');
-
-CREATE TABLE work_order_parts (
-    work_order_id  integer NOT NULL REFERENCES work_orders (work_order_id) ON DELETE CASCADE,
-    part_id        integer NOT NULL REFERENCES parts (part_id),
-    quantity       integer NOT NULL CHECK (quantity > 0),
-    unit_cost      numeric(12, 2) NOT NULL CHECK (unit_cost >= 0),
-    PRIMARY KEY (work_order_id, part_id)
-);
-COMMENT ON TABLE  work_order_parts IS 'Spare parts consumed by a work order. unit_cost is a snapshot of the price at consumption time.';
-CREATE INDEX work_order_parts_part_idx ON work_order_parts (part_id);
 
 CREATE TABLE inventory (
     plant_id          integer NOT NULL REFERENCES plants (plant_id),
@@ -255,3 +245,16 @@ CREATE TABLE inventory (
 COMMENT ON TABLE  inventory IS 'Spare-part stock per plant store. A row below reorder_level triggers procurement.';
 COMMENT ON COLUMN inventory.reorder_level IS 'Reorder point: quantity_on_hand at or below this value should trigger a purchase.';
 CREATE INDEX inventory_part_idx ON inventory (part_id);
+
+CREATE TABLE work_order_parts (
+    work_order_id  integer NOT NULL REFERENCES work_orders (work_order_id) ON DELETE CASCADE,
+    plant_id       integer NOT NULL,
+    part_id        integer NOT NULL,
+    quantity       integer NOT NULL CHECK (quantity > 0),
+    unit_cost      numeric(12, 2) NOT NULL CHECK (unit_cost >= 0),
+    PRIMARY KEY (work_order_id, plant_id, part_id),
+    FOREIGN KEY (plant_id, part_id) REFERENCES inventory (plant_id, part_id)
+);
+COMMENT ON TABLE  work_order_parts IS 'Spare parts consumed by a work order. unit_cost is a snapshot of the price at consumption time.';
+COMMENT ON COLUMN work_order_parts.plant_id IS 'Plant whose store issued the part. Only parts stocked by that plant can be consumed.';
+CREATE INDEX work_order_parts_stock_idx ON work_order_parts (part_id, plant_id);
